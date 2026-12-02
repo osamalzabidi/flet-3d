@@ -1,0 +1,50 @@
+[project]
+name = "flet-3d"
+version = "0.1.0"
+description = "A vectorized 3D software rendering engine for Flet v1.0 powered by NumPy and Flet Canvas."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Osama Mohammed", email = "osamalzabidi@gmail.com" }
+]
+keywords = [
+    "flet",
+    "3d",
+    "3d-engine",
+    "software-renderer",
+    "numpy",
+    "canvas",
+    "graphics",
+    "obj-loader"
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Graphics :: 3D Rendering",
+]
+
+dependencies = [
+    "flet>=1.1",
+    "numpy>=1.26.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/osamalzabidi/flet-3d"
+Repository = "https://github.com/osamalzabidi/flet-3d"
+Issues = "https://github.com/osamalzabidi/flet-3d/issues"
+
+[tool.setuptools]
+packages = ["flet_3d"]
+
+[tool.setuptools.package-dir]
+flet_3d = "src"
+
+[build-system]
+requires = ["setuptools>=77.0.0"]
+build-backend = "setuptools.build_meta"
