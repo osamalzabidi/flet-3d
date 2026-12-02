@@ -6,6 +6,25 @@ Run real-time interactive 3D scenes, `.obj`/`.mtl` models, vector `.svg` artwork
 
 ---
 
+## 📸 Screenshots & Demos
+
+<p align="center">
+  <img src="media/screenshots/2026-12-03_00-55.png" width="49%" alt="3D Product Store" />
+  <img src="media/screenshots/2026-12-03_00-56.png" width="49%" alt="2D Physics Sandbox" />
+</p>
+
+### 🎬 Video Demos
+
+**Interactive 3D Product Store & UI Flow**
+<video src="https://github.com/osamalzabidi/flet-3d/raw/main/media/Peek%202026-12-03%2000-58.mp4" controls="controls" style="max-width: 100%;">
+  <a href="media/Peek%202026-12-03%2000-58.mp4">Click here to view the video</a>
+</video>
+
+**Real-time Physics & Rendering Engine**
+<video src="https://github.com/osamalzabidi/flet-3d/raw/main/media/Peek%202026-12-03%2001-00.mp4" controls="controls" style="max-width: 100%;">
+  <a href="media/Peek%202026-12-03%2001-00.mp4">Click here to view the video</a>
+</video>
+
 ## Features
 
 ### 3D Engine (`VectorizedEngine3D` & `Viewport3D`)
@@ -94,9 +113,10 @@ async def main(page: ft.Page):
         [-1, -1,  1], [1, -1,  1], [1, 1,  1], [-1, 1,  1],
     ], dtype=np.float32)
 
-    faces = np.array([, [0, 3, 2], [1, 6, 5], [1, 2, 6],
-, [5, 6, 7], [4, 3, 0], [4, 7, 3],
-, [3, 7, 6], [4, 1, 5], [4, 0, 1],
+    faces = np.array([
+        [0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], 
+        [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], 
+        [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]
     ], dtype=np.int32)
 
     colors = np.tile(np.array([56, 189, 248], dtype=np.float32), (len(faces), 1))
