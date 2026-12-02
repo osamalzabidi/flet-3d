@@ -44,7 +44,7 @@ Run real-time interactive 3D scenes, `.obj`/`.mtl` models, vector `.svg` artwork
 
 ## Installation
 
-### Using `uv` (Recommended)
+### Using `uv`
 ```bash
 git clone https://github.com/osamalzabidi/flet-3d.git
 cd flet-3d
@@ -52,8 +52,14 @@ uv sync
 ```
 
 ### Using `pip`
+#### Install from the source
 ```bash
 pip install git+https://github.com/osamalzabidi/flet-3d.git
+```
+
+#### Install from PyPi
+```bash
+pip install flet-3d
 ```
 
 ---
