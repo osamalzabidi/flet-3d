@@ -16,14 +16,10 @@ Run real-time interactive 3D scenes, `.obj`/`.mtl` models, vector `.svg` artwork
 ### 🎬 Video Demos
 
 **Interactive 3D Product Store & UI Flow**
-<video src="https://github.com/osamalzabidi/flet-3d/raw/main/media/Peek%202026-12-03%2000-58.mp4" controls="controls" style="max-width: 100%;">
-  <a href="media/Peek%202026-12-03%2000-58.mp4">Click here to view the video</a>
-</video>
+![3D Product Store Demo](media/demo_3d.gif)
 
 **Real-time Physics & Rendering Engine**
-<video src="https://github.com/osamalzabidi/flet-3d/raw/main/media/Peek%202026-12-03%2001-00.mp4" controls="controls" style="max-width: 100%;">
-  <a href="media/Peek%202026-12-03%2001-00.mp4">Click here to view the video</a>
-</video>
+![Physics Sandbox Demo](media/demo_2d.gif)
 
 ## Features
 
