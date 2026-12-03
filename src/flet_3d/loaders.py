@@ -162,6 +162,85 @@ def load_obj_with_progress(
     return vertices, faces, colors, object_ids, original_tri_count
 
 
+class SceneBuilder3D:
+    """
+    Helper to declaratively compose 3D primitives into a single mesh buffer.
+    Ideal for building custom 3D UI widgets (cards, buttons, logos).
+    """
+
+    def __init__(self):
+        self.verts: list[tuple[float, float, float]] = []
+        self.faces: list[tuple[int, int, int]] = []
+        self.colors: list[tuple[float, float, float]] = []
+
+    def add_cube(self, cx, cy, cz, size, color):
+        s = size * 0.5
+        idx = len(self.verts)
+        self.verts.extend(
+            [
+                (cx - s, cy - s, cz - s),
+                (cx + s, cy - s, cz - s),
+                (cx + s, cy + s, cz - s),
+                (cx - s, cy + s, cz - s),
+                (cx - s, cy - s, cz + s),
+                (cx + s, cy - s, cz + s),
+                (cx + s, cy + s, cz + s),
+                (cx - s, cy + s, cz + s),
+            ]
+        )
+        # 6 faces (12 triangles)
+        indices = [
+            (0, 1, 2),
+            (0, 2, 3),
+            (4, 5, 6),
+            (4, 6, 7),  # Front, Back
+            (0, 4, 5),
+            (0, 5, 1),
+            (3, 2, 6),
+            (3, 6, 7),  # Top, Bottom
+            (0, 3, 7),
+            (0, 7, 4),
+            (1, 5, 6),
+            (1, 6, 2),  # Left, Right
+        ]
+        for tri in indices:
+            self.faces.append(tuple(i + idx for i in tri))
+            self.colors.append(color)
+
+    def add_octahedron(self, cx, cy, cz, r, color):
+        idx = len(self.verts)
+        self.verts.extend(
+            [
+                (cx, cy + r, cz),
+                (cx, cy - r, cz),
+                (cx + r, cy, cz),
+                (cx - r, cy, cz),
+                (cx, cy, cz + r),
+                (cx, cy, cz - r),
+            ]
+        )
+        indices = [
+            (0, 4, 2),
+            (0, 2, 5),
+            (0, 5, 3),
+            (0, 3, 4),
+            (1, 2, 4),
+            (1, 5, 2),
+            (1, 3, 5),
+            (1, 4, 3),
+        ]
+        for tri in indices:
+            self.faces.append(tuple(i + idx for i in tri))
+            self.colors.append(color)
+
+    def build(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return (
+            np.array(self.verts, dtype=np.float32),
+            np.array(self.faces, dtype=np.int32),
+            np.array(self.colors, dtype=np.float32),
+        )
+
+
 class SceneBuilder2D:
     """Helper to compose quads, regular polygons, and circles into vectorized 2D buffers."""
 

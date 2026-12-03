@@ -15,6 +15,7 @@ import traceback
 import flet as ft
 import flet.canvas as cv
 import numpy as np
+
 from flet_3d import Camera6DOF, VectorizedEngine3D
 
 # -----------------------------------------------------------------------------
@@ -315,7 +316,7 @@ class PrismApp:
                 content=self.canvas,
                 expand=True,
                 on_pan_update=self._on_pan,
-                on_tap=self._on_tap,
+                on_tap_up=self._on_tap,
             )
         else:
             self.canvas = None

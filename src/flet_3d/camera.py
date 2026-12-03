@@ -9,8 +9,10 @@ import numpy as np
 class Camera6DOF:
     def __init__(self, pos=(0.0, 2.0, -7.0), yaw=0.0, pitch=-0.2):
         self.pos = np.array(pos, dtype=np.float32)
-        self.yaw = yaw
-        self.pitch = pitch
+        self.yaw = float(yaw)
+        self.pitch = float(pitch)
+        self.yaw_vel = 0.0
+        self.pitch_vel = 0.0
         self.speed = 6.5
         self.sensitivity = 0.004
 
@@ -41,6 +43,18 @@ class Camera6DOF:
 
         return rot @ trans
 
+    def update_inertia(self, dt: float, damping: float = 5.5):
+        """Smoothly decays angular velocity after a touch/mouse swipe release."""
+        if abs(self.yaw_vel) > 1e-4 or abs(self.pitch_vel) > 1e-4:
+            self.yaw += self.yaw_vel * dt
+            self.pitch = max(
+                -math.pi / 2 + 0.05,
+                min(math.pi / 2 - 0.05, self.pitch + self.pitch_vel * dt),
+            )
+            fade = math.exp(-damping * dt)
+            self.yaw_vel *= fade
+            self.pitch_vel *= fade
+
     def update_movement(self, keys: set[str], dt: float):
         right, _, forward = self.get_basis()
         up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
@@ -69,27 +83,19 @@ class Camera2D:
     """2D Camera supporting smooth pan, zoom-to-cursor, rotation, and WASD movement."""
 
     def __init__(self, pos=(0.0, 0.0), zoom=1.0, rotation=0.0):
-        self.pos = np.array(pos, dtype=np.float32)  # World center (x, y)
-        self.zoom = float(zoom)  # Pixels per world unit
-        self.rotation = float(rotation)  # Radians
+        self.pos = np.array(pos, dtype=np.float32)
+        self.zoom = float(zoom)
+        self.rotation = float(rotation)
         self.speed = 450.0
         self.rot_speed = 1.8
 
     def get_view_matrix(self, viewport_w: float, viewport_h: float) -> np.ndarray:
-        """Builds a 3x3 homogeneous World-to-Screen affine matrix."""
         c, s = math.cos(-self.rotation), math.sin(-self.rotation)
 
-        # 1. Translate world by -camera.pos
         t_world = np.array(
-            [
-                [1.0, 0.0, -self.pos[0]],
-                [0.0, 1.0, -self.pos[1]],
-                [0.0, 0.0, 1.0],
-            ],
+            [[1.0, 0.0, -self.pos[0]], [0.0, 1.0, -self.pos[1]], [0.0, 0.0, 1.0]],
             dtype=np.float32,
         )
-
-        # 2. Rotate & scale by zoom (Y-up world -> Y-down screen)
         rs = np.array(
             [
                 [c * self.zoom, -s * self.zoom, 0.0],
@@ -98,8 +104,6 @@ class Camera2D:
             ],
             dtype=np.float32,
         )
-
-        # 3. Center on screen
         t_screen = np.array(
             [
                 [1.0, 0.0, viewport_w * 0.5],
@@ -108,16 +112,13 @@ class Camera2D:
             ],
             dtype=np.float32,
         )
-
         return t_screen @ rs @ t_world
 
     def screen_to_world(
         self, sx: float, sy: float, viewport_w: float, viewport_h: float
     ) -> np.ndarray:
-        """Unprojects a 2D screen pixel back into 2D world space."""
         inv_view = np.linalg.inv(self.get_view_matrix(viewport_w, viewport_h))
-        pt = np.array([sx, sy, 1.0], dtype=np.float32)
-        return (inv_view @ pt)[:2]
+        return (inv_view @ np.array([sx, sy, 1.0], dtype=np.float32))[:2]
 
     def zoom_at(
         self,
@@ -127,7 +128,6 @@ class Camera2D:
         viewport_w: float,
         viewport_h: float,
     ):
-        """Zooms smoothly while keeping the world point under the mouse cursor fixed."""
         before = self.screen_to_world(cursor_x, cursor_y, viewport_w, viewport_h)
         self.zoom = max(0.05, min(50.0, self.zoom * factor))
         after = self.screen_to_world(cursor_x, cursor_y, viewport_w, viewport_h)

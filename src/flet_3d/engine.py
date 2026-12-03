@@ -20,12 +20,20 @@ class RenderStats3D:
 
 
 class VectorizedEngine3D:
-    def __init__(self, width=960, height=680, quantize_step=4):
+    def __init__(
+        self,
+        width: float | int = 960,
+        height: float | int = 680,
+        quantize_step=4,
+        specular_power=16.0,
+    ):
         self.width = width
         self.height = height
         self.fov = 620.0
         self.near_plane = 0.2
         self.quantize_step = quantize_step
+        self.specular_power = specular_power
+
         light = np.array([0.4, 0.8, -0.5], dtype=np.float32)
         self.light_dir = light / np.linalg.norm(light)
 
@@ -33,6 +41,23 @@ class VectorizedEngine3D:
         self.show_wireframe = False
         self.show_normals = False
         self.normal_length = 0.25
+
+        # Reusable Paint caches to avoid per-frame Python allocations
+        self._fill_paint_cache: dict[int, ft.Paint] = {}
+        self._wire_paint = ft.Paint(color="#38bdf8", stroke_width=1.2)
+        self._wire_overlay_paint = ft.Paint(color="#7038bdf8", stroke_width=1.0)
+        self._normal_paint = ft.Paint(color="#facc15", stroke_width=1.2)
+
+    def _get_fill_paint(self, rgb_int: int) -> ft.Paint:
+        paint = self._fill_paint_cache.get(rgb_int)
+        if paint is None:
+            paint = ft.Paint(
+                color=f"#{rgb_int:06x}",
+                style=ft.PaintingStyle.FILL,
+                stroke_width=0.5,
+            )
+            self._fill_paint_cache[rgb_int] = paint
+        return paint
 
     def _clip_near_plane(
         self, v0: np.ndarray, v1: np.ndarray, v2: np.ndarray, attrs: np.ndarray
@@ -66,12 +91,9 @@ class VectorizedEngine3D:
             B = np.where(i0[:, None], a1, np.where(i1[:, None], a2, a0))
             C = np.where(i0[:, None], a2, np.where(i1[:, None], a0, a1))
 
-            AB = intersect_plane(A, B)
-            AC = intersect_plane(A, C)
-
             out_v0.append(A)
-            out_v1.append(AB)
-            out_v2.append(AC)
+            out_v1.append(intersect_plane(A, B))
+            out_v2.append(intersect_plane(A, C))
             out_attr.append(at1)
 
         m2 = inside_count == 2
@@ -107,14 +129,19 @@ class VectorizedEngine3D:
         camera: Camera6DOF,
     ) -> tuple[list, RenderStats3D]:
         stats = RenderStats3D(total_tris=len(faces))
+        if len(faces) == 0:
+            return [], stats
+
         view_mat = camera.get_view_matrix()
 
+        # 1. Transform vertices to View Space
         ones = np.ones((vertices.shape[0], 1), dtype=np.float32)
         view_verts = (np.hstack([vertices, ones]) @ view_mat.T)[:, :3]
 
         tris = view_verts[faces]
         v0, v1, v2 = tris[:, 0], tris[:, 1], tris[:, 2]
 
+        # 2. Trivial near-plane reject
         any_in_front = (
             (v0[:, 2] >= self.near_plane)
             | (v1[:, 2] >= self.near_plane)
@@ -126,6 +153,7 @@ class VectorizedEngine3D:
         v0, v1, v2 = v0[any_in_front], v1[any_in_front], v2[any_in_front]
         tri_colors = colors[any_in_front]
 
+        # 3. Back-face culling
         normals = np.cross(v1 - v0, v2 - v0)
         lengths = np.linalg.norm(normals, axis=1, keepdims=True)
         valid = lengths[:, 0] > 1e-6
@@ -140,16 +168,26 @@ class VectorizedEngine3D:
         tri_colors = tri_colors[facing]
         stats.after_backface = len(v0)
 
+        # 4. Blinn-Phong Diffuse + Specular Shading & Quantization
         view_light = view_mat[:3, :3] @ self.light_dir
-        dots = normals @ view_light
-        shades = np.clip((dots + 1.0) * 0.5, 0.2, 1.0)[:, None]
-        raw_rgb = np.clip(tri_colors * shades, 0, 255).astype(np.uint8)
+        diffuse = np.clip(normals @ view_light, 0.0, 1.0)
+
+        # Halfway vector between light and viewer (0, 0, -1 in View Space)
+        halfway = view_light + np.array([0.0, 0.0, -1.0], dtype=np.float32)
+        halfway /= np.maximum(np.linalg.norm(halfway), 1e-6)
+        specular = (np.clip(normals @ halfway, 0.0, 1.0) ** self.specular_power) * 0.35
+
+        shades = np.clip(0.22 + 0.78 * diffuse, 0.2, 1.0)[:, None]
+        raw_rgb = np.clip(
+            tri_colors * shades + (specular[:, None] * 255.0), 0, 255
+        ).astype(np.uint8)
         shaded_rgb = (
             ((raw_rgb // self.quantize_step) * self.quantize_step)
             if self.quantize_step > 1
             else raw_rgb
         )
 
+        # 5. Sutherland-Hodgman Near-Plane Clipping
         v0, v1, v2, packed_attrs = self._clip_near_plane(
             v0, v1, v2, np.hstack([shaded_rgb.astype(np.float32), normals])
         )
@@ -160,17 +198,17 @@ class VectorizedEngine3D:
         normals = packed_attrs[:, 3:6]
         stats.after_near_clip = len(v0)
 
+        # 6. Perspective Projection
         cx, cy = self.width * 0.5, self.height * 0.5
-        inv_z0, inv_z1, inv_z2 = (
-            self.fov / v0[:, 2],
-            self.fov / v1[:, 2],
-            self.fov / v2[:, 2],
-        )
+        inv_z0 = self.fov / v0[:, 2]
+        inv_z1 = self.fov / v1[:, 2]
+        inv_z2 = self.fov / v2[:, 2]
 
         sx0, sy0 = v0[:, 0] * inv_z0 + cx, -v0[:, 1] * inv_z0 + cy
         sx1, sy1 = v1[:, 0] * inv_z1 + cx, -v1[:, 1] * inv_z1 + cy
         sx2, sy2 = v2[:, 0] * inv_z2 + cx, -v2[:, 1] * inv_z2 + cy
 
+        # 7. 2D Screen-Bounds Frustum Culling
         min_x = np.minimum(np.minimum(sx0, sx1), sx2)
         max_x = np.maximum(np.maximum(sx0, sx1), sx2)
         min_y = np.minimum(np.minimum(sy0, sy1), sy2)
@@ -195,39 +233,43 @@ class VectorizedEngine3D:
         normals = normals[on_screen]
         stats.visible_tris = len(sx0)
 
+        # 8. Painter's Depth Sort & 0.1px Coordinate Rounding (Shrinks Flet IPC Payloads)
         avg_z = (v0[:, 2] + v1[:, 2] + v2[:, 2]) / 3.0
         order = np.argsort(-avg_z)
 
-        x0, y0 = sx0[order].tolist(), sy0[order].tolist()
-        x1, y1 = sx1[order].tolist(), sy1[order].tolist()
-        x2, y2 = sx2[order].tolist(), sy2[order].tolist()
+        rx0 = np.round(sx0[order], 1)
+        ry0 = np.round(sy0[order], 1)
+        rx1 = np.round(sx1[order], 1)
+        ry1 = np.round(sy1[order], 1)
+        rx2 = np.round(sx2[order], 1)
+        ry2 = np.round(sy2[order], 1)
         shaded_rgb = shaded_rgb[order]
 
         shapes = []
-        MoveTo, LineTo, Close = cv.Path.MoveTo, cv.Path.LineTo, cv.Path.Close
 
+        # 9. Run-Length Batched Solid Pass with Cached Paints
         if self.show_solid:
+            x0, y0 = rx0.tolist(), ry0.tolist()
+            x1, y1 = rx1.tolist(), ry1.tolist()
+            x2, y2 = rx2.tolist(), ry2.tolist()
+
             rgb_int = (
                 (shaded_rgb[:, 0].astype(np.int32) << 16)
                 | (shaded_rgb[:, 1].astype(np.int32) << 8)
                 | shaded_rgb[:, 2].astype(np.int32)
             ).tolist()
 
+            MoveTo, LineTo, Close = cv.Path.MoveTo, cv.Path.LineTo, cv.Path.Close
             current_color = None
             current_elements = []
 
-            for i in range(len(rgb_int)):
-                col = rgb_int[i]
+            for i, col in enumerate(rgb_int):
                 if col != current_color:
                     if current_elements:
                         shapes.append(
                             cv.Path(
                                 elements=current_elements,
-                                paint=ft.Paint(
-                                    color=f"#{current_color:06x}",
-                                    style=ft.PaintingStyle.FILL,
-                                    stroke_width=0.5,
-                                ),
+                                paint=self._get_fill_paint(current_color),
                             )
                         )
                     current_color = col
@@ -246,38 +288,37 @@ class VectorizedEngine3D:
                 shapes.append(
                     cv.Path(
                         elements=current_elements,
-                        paint=ft.Paint(
-                            color=f"#{current_color:06x}",
-                            style=ft.PaintingStyle.FILL,
-                            stroke_width=0.5,
-                        ),
+                        paint=self._get_fill_paint(current_color),
                     )
                 )
 
+        # 10. Fast Single-Draw-Call Wireframe via cv.Points(PointMode.LINES)
         if self.show_wireframe:
-            wire_elements = []
-            for i in range(len(x0)):
-                wire_elements.extend(
-                    (
-                        MoveTo(x0[i], y0[i]),
-                        LineTo(x1[i], y1[i]),
-                        LineTo(x2[i], y2[i]),
-                        Close(),
-                    )
-                )
+            # Stack triangle corners: (M, 3, 2) -> edge pairs (M, 3, 2, 2) -> flat (6*M, 2)
+            corners = np.stack(
+                [
+                    np.column_stack([rx0, ry0]),
+                    np.column_stack([rx1, ry1]),
+                    np.column_stack([rx2, ry2]),
+                ],
+                axis=1,
+            )
+            edge_pairs = np.stack([corners, np.roll(corners, -1, axis=1)], axis=2)
+            line_pts = [tuple(p) for p in edge_pairs.reshape(-1, 2).tolist()]
 
-            wire_color = "#7038bdf8" if self.show_solid else "#38bdf8"
             shapes.append(
-                cv.Path(
-                    elements=wire_elements,
-                    paint=ft.Paint(
-                        color=wire_color,
-                        stroke_width=1.0,
-                        style=ft.PaintingStyle.STROKE,
+                cv.Points(
+                    points=line_pts,
+                    point_mode=cv.PointMode.LINES,
+                    paint=(
+                        self._wire_overlay_paint
+                        if self.show_solid
+                        else self._wire_paint
                     ),
                 )
             )
 
+        # 11. Fast Face Normals via cv.Points(PointMode.LINES)
         if self.show_normals:
             centroids = (v0[order] + v1[order] + v2[order]) / 3.0
             tips = centroids + normals[order] * self.normal_length
@@ -286,21 +327,27 @@ class VectorizedEngine3D:
             inv_zc = self.fov / centroids[:, 2]
             inv_zt = self.fov / tips[:, 2]
 
-            nx0 = (centroids[:, 0] * inv_zc + cx).tolist()
-            ny0 = (-centroids[:, 1] * inv_zc + cy).tolist()
-            nx1 = (tips[:, 0] * inv_zt + cx).tolist()
-            ny1 = (-tips[:, 1] * inv_zt + cy).tolist()
-
-            norm_elements = []
-            for i in range(len(nx0)):
-                norm_elements.extend((MoveTo(nx0[i], ny0[i]), LineTo(nx1[i], ny1[i])))
+            p0 = np.column_stack(
+                [
+                    np.round(centroids[:, 0] * inv_zc + cx, 1),
+                    np.round(-centroids[:, 1] * inv_zc + cy, 1),
+                ]
+            )
+            p1 = np.column_stack(
+                [
+                    np.round(tips[:, 0] * inv_zt + cx, 1),
+                    np.round(-tips[:, 1] * inv_zt + cy, 1),
+                ]
+            )
+            norm_pts = [
+                tuple(p) for p in np.stack([p0, p1], axis=1).reshape(-1, 2).tolist()
+            ]
 
             shapes.append(
-                cv.Path(
-                    elements=norm_elements,
-                    paint=ft.Paint(
-                        color="#facc15", stroke_width=1.2, style=ft.PaintingStyle.STROKE
-                    ),
+                cv.Points(
+                    points=norm_pts,
+                    point_mode=cv.PointMode.LINES,
+                    paint=self._normal_paint,
                 )
             )
 
@@ -315,6 +362,10 @@ class VectorizedEngine3D:
         faces: np.ndarray,
         camera: Camera6DOF,
     ) -> dict | None:
+        """Möller–Trumbore ray-triangle intersection from 2D screen coordinates."""
+        if len(faces) == 0:
+            return None
+
         view_mat = camera.get_view_matrix()
 
         ones = np.ones((vertices.shape[0], 1), dtype=np.float32)
@@ -379,17 +430,36 @@ class RenderStats2D:
 class VectorizedEngine2D:
     """
     Vectorized 2D triangle batch renderer with 2D frustum culling,
-    Z-layer sorting, wireframe/grid overlays, and barycentric point picking.
+    Z-layer sorting, cached Paint objects, fast PointMode.LINES wireframes/grids,
+    and barycentric point picking.
     """
 
-    def __init__(self, width=960, height=680):
+    def __init__(self, width: float | int = 960, height: float | int = 680):
         self.width = width
         self.height = height
         self.show_solid = True
         self.show_wireframe = False
         self.show_grid = True
 
-    def _build_grid_path(self, camera: Camera2D, spacing=100.0) -> cv.Path | None:
+        # Reusable Paint caches to eliminate per-frame Python allocations
+        self._fill_paint_cache: dict[int, ft.Paint] = {}
+        self._grid_paint = ft.Paint(color="#1e293b", stroke_width=1.0)
+        self._wire_paint = ft.Paint(color="#38bdf8", stroke_width=1.2)
+        self._wire_overlay_paint = ft.Paint(color="#8038bdf8", stroke_width=1.0)
+
+    def _get_fill_paint(self, rgb_int: int) -> ft.Paint:
+        paint = self._fill_paint_cache.get(rgb_int)
+        if paint is None:
+            paint = ft.Paint(
+                color=f"#{rgb_int:06x}",
+                style=ft.PaintingStyle.FILL,
+                stroke_width=0.5,
+            )
+            self._fill_paint_cache[rgb_int] = paint
+        return paint
+
+    def _build_grid_shape(self, camera: Camera2D, spacing=100.0) -> cv.Points | None:
+        """Builds the adaptive infinite world grid in a single vectorized PointMode.LINES draw call."""
         if not self.show_grid or camera.zoom < 0.15:
             return None
 
@@ -398,8 +468,8 @@ class VectorizedEngine2D:
         tr = camera.screen_to_world(self.width, 0, self.width, self.height)
         bl = camera.screen_to_world(0, self.height, self.width, self.height)
 
-        xs = [tl[0], br[0], tr[0], bl[0]]
-        ys = [tl[1], br[1], tr[1], bl[1]]
+        xs = (tl[0], br[0], tr[0], bl[0])
+        ys = (tl[1], br[1], tr[1], bl[1])
         min_x, max_x = min(xs), max(xs)
         min_y, max_y = min(ys), max(ys)
 
@@ -411,33 +481,32 @@ class VectorizedEngine2D:
         start_y = (int(min_y // spacing) - 1) * spacing
         end_y = (int(max_y // spacing) + 2) * spacing
 
+        gx = np.arange(start_x, end_x + spacing * 0.5, spacing, dtype=np.float32)
+        gy = np.arange(start_y, end_y + spacing * 0.5, spacing, dtype=np.float32)
+
+        if len(gx) == 0 and len(gy) == 0:
+            return None
+
+        # Build vertical and horizontal world-space line endpoint pairs: (K, 2, 3)
+        segments = []
+        if len(gx) > 0:
+            v_p0 = np.column_stack([gx, np.full_like(gx, start_y), np.ones_like(gx)])
+            v_p1 = np.column_stack([gx, np.full_like(gx, end_y), np.ones_like(gx)])
+            segments.append(np.stack([v_p0, v_p1], axis=1))
+
+        if len(gy) > 0:
+            h_p0 = np.column_stack([np.full_like(gy, start_x), gy, np.ones_like(gy)])
+            h_p1 = np.column_stack([np.full_like(gy, end_x), gy, np.ones_like(gy)])
+            segments.append(np.stack([h_p0, h_p1], axis=1))
+
+        world_pts = np.concatenate(segments, axis=0).reshape(-1, 3)
         view_mat = camera.get_view_matrix(self.width, self.height)
-        elements = []
-        MoveTo, LineTo = cv.Path.MoveTo, cv.Path.LineTo
+        screen_pts = np.round((world_pts @ view_mat.T)[:, :2], 1)
 
-        gx = start_x
-        while gx <= end_x:
-            p0 = view_mat @ np.array([gx, start_y, 1.0], dtype=np.float32)
-            p1 = view_mat @ np.array([gx, end_y, 1.0], dtype=np.float32)
-            elements.extend(
-                (MoveTo(float(p0[0]), float(p0[1])), LineTo(float(p1[0]), float(p1[1])))
-            )
-            gx += spacing
-
-        gy = start_y
-        while gy <= end_y:
-            p0 = view_mat @ np.array([start_x, gy, 1.0], dtype=np.float32)
-            p1 = view_mat @ np.array([end_x, gy, 1.0], dtype=np.float32)
-            elements.extend(
-                (MoveTo(float(p0[0]), float(p0[1])), LineTo(float(p1[0]), float(p1[1])))
-            )
-            gy += spacing
-
-        return cv.Path(
-            elements=elements,
-            paint=ft.Paint(
-                color="#1e293b", stroke_width=1.0, style=ft.PaintingStyle.STROKE
-            ),
+        return cv.Points(
+            points=[tuple(p) for p in screen_pts.tolist()],
+            point_mode=cv.PointMode.LINES,
+            paint=self._grid_paint,
         )
 
     def render(
@@ -451,24 +520,25 @@ class VectorizedEngine2D:
         stats = RenderStats2D(total_tris=len(faces))
         shapes = []
 
-        grid_path = self._build_grid_path(camera)
-        if grid_path is not None:
-            shapes.append(grid_path)
+        grid_shape = self._build_grid_shape(camera)
+        if grid_shape is not None:
+            shapes.append(grid_shape)
 
         if len(faces) == 0:
             stats.draw_calls = len(shapes)
             return shapes, stats
 
+        # 1. Transform 2D vertices to Screen Space via 3x3 affine matrix
         view_mat = camera.get_view_matrix(self.width, self.height)
         ones = np.ones((vertices.shape[0], 1), dtype=np.float32)
         screen_verts = (np.hstack([vertices, ones]) @ view_mat.T)[:, :2]
 
         tris = screen_verts[faces]
-        v0, v1, v2 = tris[:, 0], tris[:, 1], tris[:, 2]
-        sx0, sy0 = v0[:, 0], v0[:, 1]
-        sx1, sy1 = v1[:, 0], v1[:, 1]
-        sx2, sy2 = v2[:, 0], v2[:, 1]
+        sx0, sy0 = tris[:, 0, 0], tris[:, 0, 1]
+        sx1, sy1 = tris[:, 1, 0], tris[:, 1, 1]
+        sx2, sy2 = tris[:, 2, 0], tris[:, 2, 1]
 
+        # 2. 2D Screen-Bounds Frustum Culling (AABB vs Viewport)
         min_x = np.minimum(np.minimum(sx0, sx1), sx2)
         max_x = np.maximum(np.maximum(sx0, sx1), sx2)
         min_y = np.minimum(np.minimum(sy0, sy1), sy2)
@@ -493,36 +563,39 @@ class VectorizedEngine2D:
         tri_layers = z_layers[on_screen]
         stats.visible_tris = len(sx0)
 
+        # 3. Z-Layer Painter's Sort & 0.1px Coordinate Rounding (Shrinks Flet IPC Payloads)
         order = np.argsort(tri_layers, kind="stable")
-        x0, y0 = sx0[order].tolist(), sy0[order].tolist()
-        x1, y1 = sx1[order].tolist(), sy1[order].tolist()
-        x2, y2 = sx2[order].tolist(), sy2[order].tolist()
+        rx0 = np.round(sx0[order], 1)
+        ry0 = np.round(sy0[order], 1)
+        rx1 = np.round(sx1[order], 1)
+        ry1 = np.round(sy1[order], 1)
+        rx2 = np.round(sx2[order], 1)
+        ry2 = np.round(sy2[order], 1)
         tri_colors = tri_colors[order]
 
-        MoveTo, LineTo, Close = cv.Path.MoveTo, cv.Path.LineTo, cv.Path.Close
-
+        # 4. Run-Length Draw-Call Batching with Cached Paints
         if self.show_solid:
+            x0, y0 = rx0.tolist(), ry0.tolist()
+            x1, y1 = rx1.tolist(), ry1.tolist()
+            x2, y2 = rx2.tolist(), ry2.tolist()
+
             rgb_int = (
                 (tri_colors[:, 0].astype(np.int32) << 16)
                 | (tri_colors[:, 1].astype(np.int32) << 8)
                 | tri_colors[:, 2].astype(np.int32)
             ).tolist()
 
+            MoveTo, LineTo, Close = cv.Path.MoveTo, cv.Path.LineTo, cv.Path.Close
             current_color = None
             current_elements = []
 
-            for i in range(len(rgb_int)):
-                col = rgb_int[i]
+            for i, col in enumerate(rgb_int):
                 if col != current_color:
                     if current_elements:
                         shapes.append(
                             cv.Path(
                                 elements=current_elements,
-                                paint=ft.Paint(
-                                    color=f"#{current_color:06x}",
-                                    style=ft.PaintingStyle.FILL,
-                                    stroke_width=0.5,
-                                ),
+                                paint=self._get_fill_paint(current_color),
                             )
                         )
                     current_color = col
@@ -541,33 +614,31 @@ class VectorizedEngine2D:
                 shapes.append(
                     cv.Path(
                         elements=current_elements,
-                        paint=ft.Paint(
-                            color=f"#{current_color:06x}",
-                            style=ft.PaintingStyle.FILL,
-                            stroke_width=0.5,
-                        ),
+                        paint=self._get_fill_paint(current_color),
                     )
                 )
 
+        # 5. Fast Single-Draw-Call Wireframe via cv.Points(PointMode.LINES)
         if self.show_wireframe:
-            wire_elements = []
-            for i in range(len(x0)):
-                wire_elements.extend(
-                    (
-                        MoveTo(x0[i], y0[i]),
-                        LineTo(x1[i], y1[i]),
-                        LineTo(x2[i], y2[i]),
-                        Close(),
-                    )
-                )
+            corners = np.stack(
+                [
+                    np.column_stack([rx0, ry0]),
+                    np.column_stack([rx1, ry1]),
+                    np.column_stack([rx2, ry2]),
+                ],
+                axis=1,
+            )
+            edge_pairs = np.stack([corners, np.roll(corners, -1, axis=1)], axis=2)
+            line_pts = [tuple(p) for p in edge_pairs.reshape(-1, 2).tolist()]
 
             shapes.append(
-                cv.Path(
-                    elements=wire_elements,
-                    paint=ft.Paint(
-                        color="#8038bdf8" if self.show_solid else "#38bdf8",
-                        stroke_width=1.0,
-                        style=ft.PaintingStyle.STROKE,
+                cv.Points(
+                    points=line_pts,
+                    point_mode=cv.PointMode.LINES,
+                    paint=(
+                        self._wire_overlay_paint
+                        if self.show_solid
+                        else self._wire_paint
                     ),
                 )
             )

@@ -1,6 +1,6 @@
 [project]
 name = "flet-3d"
-version = "0.1.0"
+version = "0.2.0"
 description = "A vectorized 3D software rendering engine for Flet v1.0 powered by NumPy and Flet Canvas."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -38,12 +38,19 @@ dependencies = [
 Homepage = "https://github.com/osamalzabidi/flet-3d"
 Repository = "https://github.com/osamalzabidi/flet-3d"
 Issues = "https://github.com/osamalzabidi/flet-3d/issues"
+Changelog = "https://github.com/osamalzabidi/flet-stacked/blob/main/CHANGELOG.md"
 
-[tool.setuptools]
-packages = ["flet_3d"]
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["flet_3d*"]
 
-[tool.setuptools.package-dir]
-flet_3d = "src"
+[tool.setuptools.package-data]
+flet_3d = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
 
 [build-system]
 requires = ["setuptools>=77.0.0"]
