@@ -1,9 +1,5 @@
 # Flet 3D & 2D (`flet-3d`)
 
-[![PyPI version](https://shields.io)](https://pypi.org)
-[![Python versions](https://shields.io)](https://pypi.org)
-[![License](https://shields.io)](LICENSE)
-
 A vectorized **3D and 2D software rendering, UI widget, and physics engine** for **Flet 1.0+** powered by **NumPy** and `flet.canvas.Canvas`.
 
 Build interactive 3D product cards, spinning geometric badges, `.obj`/`.mtl` model viewers, vector `.svg` artwork, and 2D rigid-body physics across **Windows, macOS, Linux, Web, Android, and iOS**—with zero external C/OpenGL native dependencies.
