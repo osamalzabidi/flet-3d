@@ -6,12 +6,14 @@ Build interactive 3D product cards, spinning geometric badges, `.obj`/`.mtl` mod
 
 ---
 
+<!--
 ## 📸 Screenshots & Demos
 
 <p align="center">
   <img src="media/screenshots/2026-12-03_00-55.png" width="49%" alt="3D Product Store" />
   <img src="media/screenshots/2026-12-03_00-56.png" width="49%" alt="2D Physics Sandbox" />
 </p>
+-->
 
 ### 🎬 Video Demos
 
@@ -20,6 +22,18 @@ Build interactive 3D product cards, spinning geometric badges, `.obj`/`.mtl` mod
 
 **Real-time Physics & Rendering Engine**
 ![Physics Sandbox Demo](media/demo_2d.gif)
+
+**Interactive 3D Mathematical Surface & Raycast Telemetry Explorer**
+![3D Surface Explorer](media/demo_3d-2.gif)
+
+**interactive 3D Rubik's Cube simulator**
+![Rubiks Cube](media/demo_3d-3.gif)
+
+**2D + 3D Hybrid Dashboard**
+![Hybrid Dashboard](media/demo_2d_and_3d.gif)
+
+**interactive 3D Articulated Robotic Arm**
+![Robotic Arm](media/demo_3d-4.gif)
 
 ---
 
