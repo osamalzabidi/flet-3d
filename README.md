@@ -57,7 +57,7 @@ pip install flet-3d
 
 ### Using `uv` (or from Source)
 ```bash
-git clone https://github.com
+git clone https://github.com/osamalzabidi/flet-3d.git
 cd flet-3d
 uv sync
 ```
