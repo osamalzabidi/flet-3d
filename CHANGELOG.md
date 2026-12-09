@@ -5,6 +5,12 @@ All notable changes to **flet-3d** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## - v0.2.1
+
+### Added
+* **New Interactive Showcase Examples (`examples/`):**
+  * `examples/3d/08_spin_and_win.py`: 3D Spin & Win prize wheel game with extruded metallic bezel geometry, spring-damper pointer flapper physics, 1:1 polar-angle swipe-to-spin gestures, projected rotating `cv.Text` prize labels, and 3D confetti bursts.
+
 ## - v0.2.0
 
 ### Added

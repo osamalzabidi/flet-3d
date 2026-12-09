@@ -20,11 +20,11 @@ Build interactive 3D product cards, spinning geometric badges, `.obj`/`.mtl` mod
 **interactive 3D Rubik's Cube simulator**
 ![Rubiks Cube](media/demo_3d-3.gif)
 
-**2D + 3D Hybrid Dashboard**
-![Hybrid Dashboard](media/demo_2d_and_3d.gif)
-
 **interactive 3D Articulated Robotic Arm**
 ![Robotic Arm](media/demo_3d-4.gif)
+
+**interactive 3D Spin & Win Prize Wheel game**
+![Spin Wheel](media/demo_3d-5.gif)
 
 ---
 
