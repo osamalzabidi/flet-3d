@@ -6,15 +6,6 @@ Build interactive 3D product cards, spinning geometric badges, `.obj`/`.mtl` mod
 
 ---
 
-<!--
-## 📸 Screenshots & Demos
-
-<p align="center">
-  <img src="media/screenshots/2026-12-03_00-55.png" width="49%" alt="3D Product Store" />
-  <img src="media/screenshots/2026-12-03_00-56.png" width="49%" alt="2D Physics Sandbox" />
-</p>
--->
-
 ### 🎬 Video Demos
 
 **Interactive 3D Product Store & UI Flow**
@@ -29,11 +20,11 @@ Build interactive 3D product cards, spinning geometric badges, `.obj`/`.mtl` mod
 **interactive 3D Rubik's Cube simulator**
 ![Rubiks Cube](media/demo_3d-3.gif)
 
-**2D + 3D Hybrid Dashboard**
-![Hybrid Dashboard](media/demo_2d_and_3d.gif)
-
 **interactive 3D Articulated Robotic Arm**
 ![Robotic Arm](media/demo_3d-4.gif)
+
+**interactive 3D Spin & Win Prize Wheel game**
+![Spin Wheel](media/demo_3d-5.gif)
 
 ---
 
@@ -74,41 +65,6 @@ pip install flet-3d
 git clone https://github.com/osamalzabidi/flet-3d.git
 cd flet-3d
 uv sync
-```
-
----
-
-## 📁 Repository Structure
-
-```text
-flet-3d/
-├── src/
-│   ├── __init__.py       # Unified public exports for 2D, 3D, Physics & Widgets
-│   ├── camera.py         # Camera6DOF (3D with inertia) & Camera2D (2D)
-│   ├── engine.py         # VectorizedEngine3D, VectorizedEngine2D & RenderStats
-│   ├── loaders.py        # Wavefront .obj/.mtl loader, SceneBuilder3D & SceneBuilder2D
-│   ├── physics.py        # PhysicsWorld2D & RigidBody2D rigid-body simulator
-│   ├── primitives.py     # Mesh3D primitives (box, icosphere, torus, etc.) & hex_to_rgb
-│   ├── svg_loader.py     # Nested <g transform> SVG parser & ear-clipping triangulator
-│   ├── viewport.py       # Auto-resizing Viewport3D & Viewport2D gesture controls
-│   └── widgets.py        # Self-contained Shape3DWidget, Shape2DWidget, ObjModelWidget, SvgWidget
-├── examples/
-│   ├── 2d/
-│   │   ├── 01_minimal_2d.py
-│   │   ├── 02_physics_sandbox.py
-│   │   ├── 03_particle_fountain.py
-│   │   ├── 04_tilemap_editor.py
-│   │   └── 05_nested_svg_transforms.py
-│   └── 3d/
-│       ├── 01_minimal_viewer.py
-│       ├── 02_procedural_terrain.py
-│       ├── 03_solar_system_animation.py
-│       ├── 04_cad_inspector_ui.py
-│       └── 05_voxel_minecraft_builder.py
-├── tests/
-├── pyproject.toml
-├── LICENSE
-└── README.md
 ```
 
 ---
@@ -234,9 +190,3 @@ if __name__ == "__main__":
 | **2D Camera** | Pan / Zoom-to-Cursor | Drag Empty Space / Mouse Wheel |
 | **2D Camera** | Move / Rotate View | `W A S D` / `Q / E` |
 | **Debug** | Toggle Wireframe / Solid / Normals | `1` / `2` / `3` |
-
----
-
-## 📄 License
-
-Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) for details.
