@@ -1,6 +1,6 @@
 [project]
 name = "flet-3d"
-version = "0.2.1"
+version = "0.3.0"
 description = "A vectorized 3D software rendering engine for Flet v1.0 powered by NumPy and Flet Canvas."
 readme = "README.md"
 requires-python = ">=3.12,<=3.15"
