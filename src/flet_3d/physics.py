@@ -119,47 +119,74 @@ class PhysicsWorld2D:
                 b.vel *= 0.999
                 b.angular_vel *= 0.992
 
-            # 2. Pairwise elastic body-to-body collisions
-            n = len(self.bodies)
-            for i in range(n):
-                for j in range(i + 1, n):
-                    a, b = self.bodies[i], self.bodies[j]
-                    if a.is_static and b.is_static:
-                        continue
+            # 2. Spatial-Hash Broad-Phase + Elastic Body-to-Body Collisions
+            cell_size = max((b.radius for b in self.bodies), default=32.0) * 2.1
+            inv_cell = 1.0 / max(1.0, cell_size)
+            grid: dict[tuple[int, int], list[int]] = {}
 
-                    delta = b.pos - a.pos
-                    dist = float(np.linalg.norm(delta))
-                    min_dist = a.radius + b.radius
+            for idx, b in enumerate(self.bodies):
+                cx, cy = int(math.floor(b.pos[0] * inv_cell)), int(
+                    math.floor(b.pos[1] * inv_cell)
+                )
+                grid.setdefault((cx, cy), []).append(idx)
 
-                    if 1e-5 < dist < min_dist:
-                        normal = delta / dist
-                        overlap = min_dist - dist
-                        total_inv_mass = a.inv_mass + b.inv_mass
-                        if total_inv_mass <= 0:
-                            continue
+            checked_pairs: set[tuple[int, int]] = set()
+            for (cx, cy), bucket in grid.items():
+                for i in bucket:
+                    a = self.bodies[i]
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1):
+                            for j in grid.get((cx + dx, cy + dy), ()):
+                                if j <= i:
+                                    continue
+                                pair = (i, j)
+                                if pair in checked_pairs:
+                                    continue
+                                checked_pairs.add(pair)
 
-                        # Positional correction
-                        correction = normal * (overlap / total_inv_mass) * 0.8
-                        a.pos -= correction * a.inv_mass
-                        b.pos += correction * b.inv_mass
+                                b = self.bodies[j]
+                                if a.is_static and b.is_static:
+                                    continue
 
-                        # Relative velocity impulse
-                        rel_vel = b.vel - a.vel
-                        vel_along_normal = float(np.dot(rel_vel, normal))
-                        if vel_along_normal < 0:
-                            e = min(a.restitution, b.restitution)
-                            j_imp = -(1.0 + e) * vel_along_normal / total_inv_mass
-                            impulse = j_imp * normal
-                            a.vel -= impulse * a.inv_mass
-                            b.vel += impulse * b.inv_mass
+                                delta = b.pos - a.pos
+                                min_dist = a.radius + b.radius
+                                dist_sq = float(
+                                    delta[0] * delta[0] + delta[1] * delta[1]
+                                )
 
-                            # Impart slight rotational spin from glancing blows
-                            tangent = np.array(
-                                [-normal[1], normal[0]], dtype=np.float32
-                            )
-                            tang_vel = float(np.dot(rel_vel, tangent))
-                            a.angular_vel -= tang_vel * 0.004
-                            b.angular_vel += tang_vel * 0.004
+                                if 1e-10 < dist_sq < min_dist * min_dist:
+                                    dist = math.sqrt(dist_sq)
+                                    normal = delta / dist
+                                    overlap = min_dist - dist
+                                    total_inv_mass = a.inv_mass + b.inv_mass
+                                    if total_inv_mass <= 0:
+                                        continue
+
+                                    correction = (
+                                        normal * (overlap / total_inv_mass) * 0.8
+                                    )
+                                    a.pos -= correction * a.inv_mass
+                                    b.pos += correction * b.inv_mass
+
+                                    rel_vel = b.vel - a.vel
+                                    vel_along_normal = float(np.dot(rel_vel, normal))
+                                    if vel_along_normal < 0:
+                                        e = min(a.restitution, b.restitution)
+                                        j_imp = (
+                                            -(1.0 + e)
+                                            * vel_along_normal
+                                            / total_inv_mass
+                                        )
+                                        impulse = j_imp * normal
+                                        a.vel -= impulse * a.inv_mass
+                                        b.vel += impulse * b.inv_mass
+
+                                        tangent = np.array(
+                                            [-normal[1], normal[0]], dtype=np.float32
+                                        )
+                                        tang_vel = float(np.dot(rel_vel, tangent))
+                                        a.angular_vel -= tang_vel * 0.004
+                                        b.angular_vel += tang_vel * 0.004
 
             # 3. Vertex-accurate floor & wall collision with torque
             for b in self.bodies:

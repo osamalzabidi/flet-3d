@@ -5,13 +5,28 @@ All notable changes to **flet-3d** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
-## - v0.2.1
+## [v0.3.0]
+
+### Added
+* **Hierarchical 3D Scene Graph (`flet_3d.scene`):**
+  * `SceneNode3D`: Hierarchical transform node (`position`, `rotation`, `scale`, `visible`, `add_child()`, `get_local_matrix()`) supporting multi-level parent-to-child kinematics and runtime reparenting.
+  * `SceneGraph3D`: Compiles visible node hierarchies into contiguous world-space NumPy buffers (`scene.update()`) for single-pass rendering and resolves raycast triangle hits back to their owning `SceneNode3D` (`scene.resolve_hit()`).
+* **Atmospheric Depth Fog (`VectorizedEngine3D`):** Added configurable distance-based fog blending (`fog_color`, `fog_start`, `fog_end`) to smoothly fade distant geometry into the background color.
+* **New 3D Scene Graph Examples (`examples/`):**
+  * `examples/3d/09_solar_system_scene_graph.py`: Hierarchical planetary orbits and moons driven by `SceneGraph3D` with depth fog and node picking.
+  * `examples/3d/10_articulated_mech_and_drone_swarm.py`: 5-level articulated mech walker with procedural leg/arm kinematics, dynamic drone reparenting, live plasma projectile spawning/culling, and node inspection.
+
+### Changed
+* **Vectorized Run-Length Path Batching (`VectorizedEngine3D` & `VectorizedEngine2D`):** Replaced Python per-triangle color transition loops with NumPy `np.flatnonzero` run-length encoding in `_build_batched_paths()` to group contiguous same-color triangles into fewer `cv.Path` draw calls.
+* **Spatial-Hash Broad-Phase Physics (`PhysicsWorld2D`):** Upgraded `PhysicsWorld2D.step()` with a uniform spatial grid broad-phase pass before narrow-phase circle-circle and vertex-accurate wall/floor collision resolution.
+
+## [v0.2.1]
 
 ### Added
 * **New Interactive Showcase Examples (`examples/`):**
   * `examples/3d/08_spin_and_win.py`: 3D Spin & Win prize wheel game with extruded metallic bezel geometry, spring-damper pointer flapper physics, 1:1 polar-angle swipe-to-spin gestures, projected rotating `cv.Text` prize labels, and 3D confetti bursts.
 
-## - v0.2.0
+## [v0.2.0]
 
 ### Added
 * **Declarative UI Widget Layer (`flet_3d.widgets`):**
@@ -42,7 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 * Fixed default `expand=True` behavior on `Viewport3D` and `Viewport2D` so viewports fill parent containers reliably without manual sizing.
 * Updated `canvas.update()` calls inside internal widget render loops to avoid unnecessary parent container diffing.
 
-## - 0.1.0
+##
 
 ### Added
 * Initial release of `flet-3d` with `VectorizedEngine3D`, `VectorizedEngine2D`, `Camera6DOF`, `Camera2D`, `Viewport3D`, `Viewport2D`, `PhysicsWorld2D`, `load_obj_with_progress`, and `load_svg`.
