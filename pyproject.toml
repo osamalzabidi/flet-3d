@@ -7,7 +7,7 @@ requires-python = ">=3.12,<=3.15"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [
-    { name = "Osama Mohammed", email = "osamalzabidi@gmail.com" }
+    { name = "Osama Mohammed", email = "support@osamalzabidi.com" }
 ]
 keywords = [
     "flet",
@@ -40,7 +40,7 @@ dependencies = [
 Homepage = "https://github.com/osamalzabidi/flet-3d"
 Repository = "https://github.com/osamalzabidi/flet-3d"
 Issues = "https://github.com/osamalzabidi/flet-3d/issues"
-Changelog = "https://github.com/osamalzabidi/flet-stacked/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/osamalzabidi/flet-3d/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
